@@ -1,10 +1,12 @@
-# Game Boy CPU experiments
+# Game Boy CPU
 
-An early Python CPU skeleton with registers, flag helpers, a byte array for memory, and a table that dispatches opcodes to methods. A small subset of instructions is implemented. This is incomplete and cannot run Game Boy games.
+An emulator core for the SM83, the processor in the original Game Boy, in plain Python. It runs machine code and keeps the registers, flags and timer up to date cycle by cycle. It has no screen or sound, so it can't play games.
 
-## Try a short program
+I started this in 2025 and got as far as 14 opcodes. The full instruction set, interrupts and timer were added in December 2026.
 
-Use Python 3; there are no external packages. From this repository, run:
+## Try it
+
+Python 3.11 or newer, nothing to install. From this folder:
 
 ```sh
 python3 - <<'PYTHON'
@@ -18,26 +20,74 @@ print(f"B={cpu.B}, PC={cpu.PC}")
 PYTHON
 ```
 
-Expected output:
-
 ```text
 B=43, PC=4
 ```
 
-The command-line entry point can also read raw bytes from a file:
+The same program from the command line, given as hex:
 
 ```sh
-python3 gameboy.py path/to/program.bin
+python3 -m gameboy run --hex "06 2A 04 76"
+python3 -m gameboy disasm --hex "06 2A 04 76"
 ```
 
-It starts at byte zero and runs until HALT, an unsupported opcode, or the instruction limit. Successful runs have no output; unsupported opcodes print a message. Despite the `max_cycles` argument name, the limit counts calls to `step()`, not hardware clock cycles.
+```text
+halted, and no interrupt can wake it after 4 cycles
+A=00 F=---- BC=2B00 DE=0000 HL=0000 SP=0000 PC=0004
 
-## What's implemented
+0000  06 2A     LD B, $2A
+0002  04        INC B
+0003  76        HALT
+```
 
-`gameboy.py` contains the whole experiment. The opcode table currently covers NOP, some loads, increments/decrements, RLCA, XOR A, JP, CALL, RET, and HALT. The register-pair and flag helpers can also be called directly while inspecting CPU state.
+Both commands also take a file of raw bytes. `run --trace` prints each instruction as it goes. `run --rom` starts at `$0100` with the registers a cartridge would see, and works for ROMs up to 32 KiB.
+
+## What works
+
+- All 500 instructions, including the 256 behind the `$CB` prefix. The 11 opcodes that don't exist lock the CPU up, as they do on the real chip.
+- Interrupts, the one-instruction delay after `EI`, and `HALT` with its bug.
+- The memory map, with echo RAM and read-only ROM.
+- The timer, cycle by cycle, including its odd behaviour when a register is written mid-count.
+- Serial output. Test programs print through the serial port, and `run` shows what they sent.
+
+## How it is laid out
+
+- `gameboy/opcodes.py` builds the two opcode tables. Most opcodes are a base number plus a register number, so a few loops cover them.
+- `gameboy/cpu.py` has the registers, the instructions and interrupts.
+- `gameboy/memory.py` and `gameboy/timer.py` are the rest of the machine.
+- `gameboy/disasm.py` prints instructions, using the same tables as the CPU.
+
+## Where the timing comes from
+
+The obvious way to count cycles is a table: `CALL` takes 6, so run `CALL`, then add 6 to the clock. The total is right, but the timer then sees the whole instruction happen at one instant, and programs can notice. `LDH A, [$05]` reads the timer in its third cycle, so a tick during the first two has to show up in the value.
+
+So I didn't use one. Every byte the CPU reads or writes goes through one of two methods, and each of them moves the timer and serial port on by one cycle before touching memory. A third method covers cycles where the CPU is busy without using memory. `CALL` reads three bytes, is busy for one cycle and writes two bytes, so it takes 6 because of what it does.
+
+It also means the tests can compare each instruction's total with the published cycle table, because those numbers appear nowhere in `gameboy/`. The cost is speed, since every cycle is a few Python calls.
+
+Interrupts need the same care. If the CPU looks for them before it fetches an opcode, every total is still right, but one program with a result measured on real hardware (`rapid_toggle` in the tests) goes round its loop once too often. The check has to come after the fetch, one cycle later.
+
+## Tests
+
+```sh
+python3 -m unittest
+```
+
+- Every opcode's name, length, cycle count and flag column is checked against a copy of the [gbdev opcode table](https://gbdev.io/gb-opcodes/optables/).
+- 8-bit arithmetic, `DAA`, rotates, bit operations and `ADD SP, e8` run on every possible input for the byte operands and flags they use. 16-bit `ADD HL` uses edge cases and random pairs.
+- 16 short programs from the [Mooneye Test Suite](https://github.com/Gekkio/mooneye-test-suite) have expected results measured on real Game Boys. They need only the CPU and timer, and are rewritten here from its source.
+- A few whole programs are compared with Python's own answers, such as a CRC-32 against `zlib`.
+
+`tests/test_external.py` can also run the [SingleStepTests](https://github.com/SingleStepTests/sm83) vectors and Blargg's test ROMs. They aren't included and I haven't run them yet, so I can't say whether this passes. The top of that file says where to put them.
+
+`python3 -m tests.benchmark` measures speed. On an Apple M4 with Python 3.11 to 3.14 it ran at about 3 times the speed of a Game Boy with the machine fairly quiet, and 1.3 times with it busy. That is the CPU, timer and serial port alone.
 
 ## What's missing
 
-Most instructions, hardware timing, interrupts, graphics, sound, input, and cartridge banking are absent. Memory is a plain byte array rather than the Game Boy's memory map. There is no boot sequence or ROM validation, so passing a game ROM does not make it playable.
+- Screen, sound and buttons. Their registers read as `$FF` and ignore writes. A program that waits for the screen without a time limit will wait forever.
+- Cartridge bank switching, so nothing over 32 KiB. `$A000` to `$BFFF` is always plain RAM.
+- The boot ROM and Game Boy Color features.
+- `STOP` is simplified. It stops for good, because only a button can end it.
+- A serial transfer starts its clock when the program asks. On real hardware it lines up with a clock that is already running, so the end can be off by part of a bit.
 
-There is no automated test suite or CI. The example above is a small smoke check, not a hardware-accuracy test.
+[MIT](LICENSE)

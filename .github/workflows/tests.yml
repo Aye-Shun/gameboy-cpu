@@ -14,3 +14,30 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m unittest -v
+
+  # The published test sets, at fixed commits. See tests/test_external.py.
+  external:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: SingleStepTests/sm83
+          ref: f9c30210245dd691661db39f5ace022c465ecc2f
+          path: tests/external/sm83
+      - uses: actions/checkout@v4
+        with:
+          repository: retrio/gb-test-roms
+          ref: c240dd7d700e5c0b00a7bbba52b53e4ee67b5f15
+          path: roms
+      - run: |
+          mkdir -p tests/external/blargg
+          cp -r roms/cpu_instrs/individual tests/external/blargg/cpu_instrs
+          cp -r roms/mem_timing/individual tests/external/blargg/mem_timing
+          cp roms/instr_timing/instr_timing.gb tests/external/blargg/
+          test "$(find tests/external/sm83/v1 -name '*.json' | wc -l)" -eq 500
+          test "$(find tests/external/blargg -name '*.gb' | wc -l)" -eq 15
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m unittest -v tests.test_external

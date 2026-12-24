@@ -78,7 +78,16 @@ python3 -m unittest
 - 16 short programs from the [Mooneye Test Suite](https://github.com/Gekkio/mooneye-test-suite) have expected results measured on real Game Boys. They need only the CPU and timer, and are rewritten here from its source.
 - A few whole programs are compared with Python's own answers, such as a CRC-32 against `zlib`.
 
-`tests/test_external.py` can also run the [SingleStepTests](https://github.com/SingleStepTests/sm83) vectors and Blargg's test ROMs. They aren't included and I haven't run them yet, so I can't say whether this passes. The top of that file says where to put them.
+Two test sets written by other people also run on every push. They aren't in this repository, and the top of `tests/test_external.py` says how to run them yourself.
+
+| Test set | Result |
+|---|---|
+| [SingleStepTests](https://github.com/SingleStepTests/sm83): 1,000 cases for each of the 500 instructions, comparing registers, memory and every read, write and idle cycle | All pass except `STOP` |
+| [Blargg's test ROMs](https://github.com/retrio/gb-test-roms): `cpu_instrs` (11), `instr_timing` and `mem_timing` (3) | All 15 pass |
+
+`STOP` is a disagreement about its length. SingleStepTests counts one byte. [Pan Docs](https://gbdev.io/pandocs/Reducing_Power_Consumption.html) says it is normally two with the second ignored, and I followed that. The test allows for that one byte and still checks the rest of the case, apart from how long `STOP` lasts.
+
+Blargg's sound and sprite memory tests need hardware that isn't here, and the versions over 32 KiB need bank switching, so I didn't run those.
 
 `python3 -m tests.benchmark` measures speed. On an Apple M4 with Python 3.11 to 3.14 it ran at about 3 times the speed of a Game Boy with the machine fairly quiet, and 1.3 times with it busy. That is the CPU, timer and serial port alone.
 

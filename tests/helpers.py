@@ -5,6 +5,8 @@ tables, so a wrong opcode number in gameboy/opcodes.py cannot hide in both place
 """
 
 import re
+import struct
+import zlib
 from pathlib import Path
 from typing import NamedTuple
 
@@ -117,6 +119,31 @@ def _assemble_line(line, address, labels):
             size = 2 if kind.endswith("16") else 1
             return opcode + (value & (1 << 8 * size) - 1).to_bytes(size, "little")
     raise SyntaxError(line)
+
+
+def read_png(file):
+    """Returns (width, height, shades) for a two-bit gray PNG, where 0 is white."""
+    at, compressed = 8, b""
+    while at < len(file):
+        size, name = struct.unpack_from(">I4s", file, at)
+        body = file[at + 8:at + 8 + size]
+        if name == b"IHDR":
+            width, height, *kind = struct.unpack(">IIBBBBB", body)
+            assert kind == [2, 0, 0, 0, 0], "not a two-bit gray PNG"
+        elif name == b"IDAT":
+            compressed += body
+        at += size + 12
+    raw, size = zlib.decompress(compressed), width // 4 + 1
+    above, shades = bytes(size - 1), bytearray()
+    for start in range(0, len(raw), size):
+        method, line = raw[start], bytearray(raw[start + 1:start + size])
+        for i, value in enumerate(line):  # undo the filter; b is above, a is to the left
+            a, b, c = (line[i - 1], above[i], above[i - 1]) if i else (0, above[i], 0)
+            nearest = min((a, b, c), key=lambda n: abs(a + b - c - n))
+            line[i] = (value + (0, a, b, (a + b) // 2, nearest)[method]) & 0xFF
+        above = line
+        shades += bytes(3 - (byte >> shift & 3) for byte in line for shift in (6, 4, 2, 0))
+    return width, height, bytes(shades)
 
 
 class FlatMemory:

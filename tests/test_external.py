@@ -9,6 +9,8 @@ tests/external/, which git ignores:
                                   (no licence stated). Use the ROMs that report over
                                   the serial port and fit in 32 KiB: cpu_instrs/
                                   individual, instr_timing and mem_timing/individual.
+  tests/external/acid/            dmg-acid2.gb and img/reference-dmg.png from
+                                  https://github.com/mattcurrie/dmg-acid2 (MIT)
 
 The *CheckerTest classes always run. They feed the two checkers small made-up
 inputs, to show that they can tell a pass from a failure.
@@ -21,11 +23,12 @@ from pathlib import Path
 from gameboy import CPU
 from gameboy.cpu import LIMIT
 
-from .helpers import assemble, flat_cpu
+from .helpers import assemble, flat_cpu, read_png
 
 EXTERNAL = Path(__file__).parent / "external"
 VECTOR_FILES = sorted((EXTERNAL / "sm83").glob("**/*.json"))
 ROM_FILES = sorted((EXTERNAL / "blargg").glob("**/*.gb"))
+ACID_ROM, ACID_PICTURE = EXTERNAL / "acid/dmg-acid2.gb", EXTERNAL / "acid/reference-dmg.png"
 
 ROM_MAX_CYCLES = 60_000_000  # about a minute of Game Boy time
 
@@ -170,3 +173,16 @@ class BlarggTest(unittest.TestCase):
             with self.subTest(path.name):
                 passed, printed = run_rom(path.read_bytes())
                 self.assertTrue(passed, printed)
+
+
+@unittest.skipUnless(ACID_ROM.exists(), "tests/external/acid has no dmg-acid2.gb")
+class AcidTest(unittest.TestCase):
+    def test_every_pixel(self):
+        cpu = CPU()
+        cpu.load_rom(ACID_ROM.read_bytes())
+        cpu.skip_boot_rom()
+        for _ in range(10):
+            cpu.run_frame()
+        width, height, expected = read_png(ACID_PICTURE.read_bytes())
+        self.assertEqual((width, height), (160, 144))
+        self.assertEqual(bytes(cpu.memory.screen.pixels), expected)

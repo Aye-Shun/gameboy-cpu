@@ -10,6 +10,7 @@ the right moment.
 
 from .memory import Memory
 from .opcodes import MAIN, PREFIXED
+from .screen import FRAME_CYCLES
 
 FLAG_Z = 0x80
 FLAG_N = 0x40
@@ -26,7 +27,7 @@ CONDITIONS = ((FLAG_Z, False), (FLAG_Z, True), (FLAG_C, False), (FLAG_C, True))
 
 RUNNING = "running"
 HALTED = "halted"  # HALT: waiting for an interrupt
-STOPPED = "stopped"  # STOP: waiting for a button, and there are none
+STOPPED = "stopped"  # STOP: waiting for a button
 LOCKED = "locked"  # an illegal opcode hangs the real chip until power off
 LOOPING = "looping"  # run() only: a jump to itself that nothing can interrupt
 LIMIT = "limit"  # run() only: out of cycles
@@ -114,6 +115,19 @@ class CPU:
             self.ime = True
             self._ei_pending = False
         return self.cycles - before
+
+    def run_frame(self):
+        """Run for as long as the screen takes to draw one picture."""
+        end = self.cycles + FRAME_CYCLES
+        while self.cycles < end and self.step():
+            pass
+
+    def press(self, button):
+        if self.memory.press(button) and self.state is STOPPED:
+            self.state = RUNNING
+
+    def release(self, button):
+        self.memory.joypad.release(button)
 
     def run(self, max_cycles=1_000_000, on_step=None):
         """Step until nothing more can happen. Returns the reason for stopping.

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from gameboy.__main__ import main
 
-from .helpers import assemble
+from .helpers import assemble, read_png
 
 
 def call(*arguments):
@@ -78,9 +78,23 @@ class CommandLineTest(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("ran out of cycles", out)
 
+    def test_picture(self):
+        """Set the palette so that color 0 comes out black."""
+        self.path.write_bytes(assemble("""
+            .org $100
+            LD A, $FF
+            LDH [$47], A
+            stop: JR stop
+        """))
+        output = self.path.with_name("screen.png")
+        self.assertEqual(call("picture", self.path, output, "--scale", 2, "--frames", 2)[0], 0)
+        self.assertEqual(read_png(output.read_bytes()), (320, 288, b"\3" * 320 * 288))
+
     def test_mistakes(self):
         self.path.write_bytes(bytes(0x8001))
         for arguments, message in (
+            (("play", self.path), "bank switching"),
+            (("picture", self.path, "x.png"), "bank switching"),
             (("run", "--rom", self.path), "bank switching"),
             (("run", self.path.with_name("missing")), "No such file"),
             (("run", "--hex", "0"), "not hex"),

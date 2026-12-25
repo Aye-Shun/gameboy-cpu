@@ -35,12 +35,12 @@ class MapTest(unittest.TestCase):
 
     def test_bits_that_do_not_exist_read_as_one(self):
         """The rows for these registers in Mooneye's unused_hwio test."""
-        for address, mask in ((0xFF02, 0x7E), (0xFF07, 0xF8), (0xFF0F, 0xE0)):
+        for address, mask in ((0xFF00, 0xC0), (0xFF02, 0x7E), (0xFF41, 0x80), (0xFF07, 0xF8), (0xFF0F, 0xE0)):
             for value in (0x00, mask):
                 self.memory.write(address, value)
                 self.assertEqual(self.memory.read(address) & mask, mask)
-        # Buttons, sound and screen are real registers that this project leaves out.
-        absent = [0xFF00, *range(0xFF10, 0xFF4C)]
+        # Sound has real registers that this project leaves out.
+        absent = range(0xFF10, 0xFF40)
         for address in [0xFF03, *range(0xFF08, 0xFF0F), *range(0xFF4C, 0xFF80), *absent]:
             for value in (0x00, 0xFF):
                 self.memory.write(address, value)
@@ -60,7 +60,7 @@ class MapTest(unittest.TestCase):
         cpu.skip_boot_rom()
         got = (cpu.A, cpu.F, cpu.B, cpu.C, cpu.D, cpu.E, cpu.H, cpu.L, cpu.SP, cpu.PC)
         self.assertEqual(got, (0x01, 0xB0, 0x00, 0x13, 0x00, 0xD8, 0x01, 0x4D, 0xFFFE, 0x0100))
-        registers = {0xFF02: 0x7E, 0xFF04: 0xAB, 0xFF05: 0, 0xFF06: 0, 0xFF07: 0xF8, 0xFF0F: 0xE1, 0xFFFF: 0}
+        registers = {0xFF00: 0xCF, 0xFF40: 0x91, 0xFF41: 0x85, 0xFF44: 0, 0xFF47: 0xFC, 0xFF02: 0x7E, 0xFF04: 0xAB, 0xFF05: 0, 0xFF06: 0, 0xFF07: 0xF8, 0xFF0F: 0xE1, 0xFFFF: 0}
         for address, value in registers.items():
             self.assertEqual(cpu.memory.read(address), value, hex(address))
         cpu = CPU()

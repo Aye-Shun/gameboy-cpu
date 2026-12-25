@@ -1,4 +1,4 @@
-"""Command line: python3 -m gameboy run|disasm ..."""
+"""Command line: python3 -m gameboy run|disasm|play|picture ..."""
 
 import argparse
 import sys
@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .cpu import HALTED, LIMIT, LOCKED, LOOPING, STOPPED, CPU
 from .disasm import decode, disassemble
+from .screen import to_png
 
 REASONS = {
     HALTED: "halted, and no interrupt can wake it",
@@ -55,13 +56,21 @@ def trace_step(cpu):
     print(f"{cpu.PC:04X}  {code:<8}  {text:<16}  {registers(cpu)}")
 
 
-def run(args, program):
+def insert_cartridge(program):
+    if len(program) > 0x8000:
+        raise ValueError("ROMs over 32 KiB need bank switching, which is not supported")
     cpu = CPU()
     cpu.load_rom(program)
+    cpu.skip_boot_rom()
+    return cpu
+
+
+def run(args, program):
     if args.rom:
-        if len(program) > 0x8000:
-            raise ValueError("ROMs over 32 KiB need bank switching, which is not supported")
-        cpu.skip_boot_rom()
+        cpu = insert_cartridge(program)
+    else:
+        cpu = CPU()
+        cpu.load_rom(program)
     reason = cpu.run(args.max_cycles, on_step=trace_step if args.trace else None)
     if cpu.memory.serial_output:
         print(cpu.memory.serial_output.decode("latin-1").rstrip("\n"))
@@ -73,6 +82,25 @@ def run(args, program):
 def disasm(args, program):
     for address, code, text in disassemble(program):
         print(f"{address:04X}  {code.hex(' ').upper():<8}  {text}")
+    return 0
+
+
+def play(args, program):
+    cpu = insert_cartridge(program)
+    try:
+        from .window import play as open_window
+    except ImportError:
+        raise ValueError("this Python has no tkinter, which the window needs") from None
+    open_window(cpu, args.scale)
+    return 0
+
+
+def picture(args, program):
+    cpu = insert_cartridge(program)
+    for _ in range(args.frames):
+        cpu.run_frame()
+    args.output.write_bytes(to_png(cpu.memory.screen.pixels, args.scale))
+    print(f"{args.output}: the screen after {args.frames} frames")
     return 0
 
 
@@ -96,6 +124,21 @@ def main(argv=None):
 
     command = commands.add_parser("disasm", parents=[program], help="list a program's instructions")
     command.set_defaults(handler=disasm)
+
+    rom = argparse.ArgumentParser(add_help=False)
+    rom.add_argument("file", type=Path, help="cartridge ROM, up to 32 KiB")
+    rom.add_argument("--scale", type=positive, default=3, metavar="N", help="size of a pixel (default 3)")
+
+    command = commands.add_parser(
+        "play", parents=[rom], help="play a ROM in a window",
+        description="Arrow keys, X for A, Z for B, Return for Start, Backspace for Select. Escape quits.",
+    )
+    command.set_defaults(handler=play, hex=None)
+
+    command = commands.add_parser("picture", parents=[rom], help="save the screen as a PNG")
+    command.add_argument("output", type=Path, help="where to save it")
+    command.add_argument("--frames", type=positive, default=60, metavar="N", help="run this many first (default 60)")
+    command.set_defaults(handler=picture, hex=None)
 
     args = parser.parse_args(argv)
     try:

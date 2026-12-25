@@ -4,6 +4,10 @@ An emulator core for the SM83, the processor in the original Game Boy, in plain 
 
 I started this in 2025 and got as far as 14 opcodes. The full instruction set, interrupts and timer were added in December 2026.
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/opcodes-dark.svg"><img src="docs/opcodes-light.svg" alt="A 16 by 16 map of the processor's one-byte codes, colored by what they do: load and store, arithmetic and logic, jump and call, rotate, control. Eleven are unused."></picture>
+
+That's every one-byte code, drawn from [the table](gameboy/opcodes.py) the emulator runs on. `$CB` opens a second table of 256 more, which rotate, shift and test bits. [`docs/draw_opcodes.py`](docs/draw_opcodes.py) draws the map.
+
 ## Try it
 
 Python 3.11 or newer, nothing to install. From this folder:
